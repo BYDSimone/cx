@@ -511,7 +511,7 @@ function rowStage({e,st,i}){
   return `<div class="row" data-open="${esc(e._id)}" data-stage="${st.k}" tabindex="0">
     <div class="stage">${st.n}<small>${st.unit}</small></div>
     <div class="who"><b>${esc(e.cliente||"Sin nombre")}</b><div class="meta"><span>${esc(e.modelo||"")}</span><span>${esc(e.sucursal||"")}</span><span>Entrega ${fmt(e.fechaEntrega)}</span>${e.telefono?`<span class="mono">${esc(e.telefono)}</span>`:""}</div></div>
-    <div class="end toolbar">${e.carita?`<span title="Entrega: ${CARITAS[e.carita]?.[1]||""}" style="font-size:1.3rem">${CARITAS[e.carita]?.[0]||""}</span>`:""}${sr}${at}</div></div>`;
+    <div class="end toolbar">${e.carita?`<span title="${esc("Entrega: "+(CARITAS[e.carita]?.[1]||"")+(e.caritaObs?" · "+e.caritaObs:""))}" style="font-size:1.3rem">${CARITAS[e.carita]?.[0]||""}</span>`:""}${sr}${at}</div></div>`;
 }
 function rowSvc({e,i}){
   const at = i.status==="vencido" ? `<span class="chip bad">Vence hoy</span>` : i.status==="hoy" ? `<span class="chip info">Llamar hoy</span>` : `<span class="chip">Llamar el ${fmt(i.due)}</span>`;
@@ -558,7 +558,7 @@ function openFicha(id, focusStage){
       <div><span>Patente</span><span class="mono" style="font-size:.9rem;color:var(--fg);text-transform:none;letter-spacing:0">${esc(e.patente||"—")}</span></div>
       ${e.vendedor?`<div><span>Vendedor</span>${esc(e.vendedor)}</div>`:""}${e.entregador?`<div><span>Entregó</span>${esc(e.entregador)}</div>`:""}
     </div>
-    ${e.carita?`<div class="toolbar">${caritaChip(e.carita)}<span class="sub">Cómo se fue el cliente en la entrega</span></div>`:""}
+    ${e.carita?`<div class="toolbar">${caritaChip(e.carita)}<span class="sub">Cómo se fue el cliente en la entrega</span></div>${caritaObsTxt(e)}`:""}
     ${e.check?`<div class="seg" style="${checkFaltas(e).length?"border-color:var(--warn)":""}"><div class="seg-h"><h3>Checklist de la entrega</h3>${checkFaltas(e).length?`<span class="chip warn">Pendiente</span>`:`<span class="chip ok">Completo</span>`}</div>${checkChips(e)}${e.check.com?`<div>${esc(e.check.com)}</div>`:""}</div>`:""}
     <div class="toolbar">${e.telefono?`<button class="btn sm" id="cpTel">Copiar teléfono</button>`:""}${wa?`<a class="btn sm" style="text-decoration:none" href="${wa}" target="_blank" rel="noopener">Abrir WhatsApp</a>`:""}</div>
     ${sv?`<div class="seg"><div class="seg-h"><h3>Encuesta BYD</h3>${sv.nps!=null?`<span class="chip ${npsCls(sv.nps)}">${sv.nps} · ${npsLabel(sv.nps)}</span>`:`<span class="chip">${esc(sv.estado||"Sin respuesta todavía")}</span>`}</div>${sv.comentario?`<div>${esc(sv.comentario)}</div>`:""}<div class="status-line">Fuente: ${esc(sv.fuente||"")}${sv.fecha?" · "+fmt(sv.fecha):""}</div></div>`:""}
@@ -577,7 +577,7 @@ function openFicha(id, focusStage){
       </form></details>`:""}
     <form id="segForm" class="ficha-form" style="display:grid;gap:12px">
     <details class="seg" ${checkFaltas(e).length?"open":""}><summary style="cursor:pointer;font-weight:700;color:var(--fg)">${e.check?"Actualizar checklist de la entrega":"Completar checklist de la entrega"}${S.isAdmin||S.me?.rol==="entregas"?" y modelo":""}</summary><div style="margin-top:10px;display:grid;gap:10px">
-      ${S.isAdmin||S.me?.rol==="entregas"?`<label class="fld">Modelo entregado<select name="modeloEnt" id="f-mod">${[...new Set([e.modelo,...modelos()].filter(Boolean))].map(x=>`<option ${x===e.modelo?"selected":""}>${esc(x)}</option>`).join("")}</select></label>`:""}${checkFields(e.check,"f")}<div><div class="sub" style="margin-bottom:6px">¿Cómo se fue el cliente?</div>${caritaField(e.carita,false)}</div></div></details>
+      ${S.isAdmin||S.me?.rol==="entregas"?`<label class="fld">Modelo entregado<select name="modeloEnt" id="f-mod">${[...new Set([e.modelo,...modelos()].filter(Boolean))].map(x=>`<option ${x===e.modelo?"selected":""}>${esc(x)}</option>`).join("")}</select></label>`:""}${checkFields(e.check,"f")}<div><div class="sub" style="margin-bottom:6px">¿Cómo se fue el cliente?</div>${caritaField(e.carita,false,"carita",e.caritaObs)}</div></div></details>
     ${STAGES.map(st=>segBlock(e,st)).join("")}
     <h3 style="margin-top:6px">Posventa · contactos semestrales</h3>
     ${SEMS.map(st=>segBlock(e,st)).join("")}
@@ -622,7 +622,7 @@ function openFicha(id, focusStage){
     }
     const data={...e}; delete data._id; data.seg=seg; data.notas=(fd.get("notas")||"").trim(); data.actualizado=new Date().toISOString();
     { const c=readCheck(fd); if(e.check||c.app||c.cpim||c.crm||c.com) data.check=c; }
-    if(fd.get("carita")) data.carita=fd.get("carita");
+    { const k=caritaObsDe(fd); if(k.falta){ toast("Escribí las observaciones de por qué se fue así el cliente."); form.querySelector('textarea[name="caritaObs"]')?.focus(); return; } if(k.c) data.carita=k.c; if(k.o) data.caritaObs=k.o; else if(k.c) delete data.caritaObs; }
     if(fd.get("modeloEnt")) data.modelo=fd.get("modeloEnt");
     if(!data.notas) delete data.notas;
     if(await saveEntrega(e._id,data)){ toast("Guardado"); closePanel(); }
@@ -702,7 +702,7 @@ function renderEntregas(m){
     const data={vin,cliente:fd.get("cliente").trim(),telefono:String(fd.get("telefono")||"").replace(/\D/g,""),modelo:fd.get("modelo"),sucursal:fd.get("sucursal"),fechaEntrega:fd.get("fechaEntrega"),
       seg:{d3:{estado:"pendiente"},d7:{estado:"pendiente"},d28:{estado:"pendiente"}},origen:"app",creado:new Date().toISOString()};
     const v=fd.get("vendedor")?.trim(), en=fd.get("entregador")?.trim(); if(v) data.vendedor=v; if(en) data.entregador=en; if(!data.telefono) delete data.telefono;
-    if(fd.get("carita")) data.carita=fd.get("carita");
+    { const k=caritaObsDe(fd); if(k.falta){ $("#nuevaMsg").textContent="Escribí las observaciones de por qué se fue así el cliente."; return; } if(k.c) data.carita=k.c; if(k.o) data.caritaObs=k.o; }
     data.check=readCheck(fd); if(!data.check.crm){ $("#nuevaMsg").textContent="Elegí el estado de la entrega en el CRM."; return; }
     if(await saveEntrega(vin,data)){ toast(`Entrega de ${data.cliente} guardada`); }
   };
@@ -795,8 +795,8 @@ function renderService(m){
     const vin=cleanVin(fd.get("vin")), ent=vin.length>=11?[...S.entregas.values()].find(x=>cleanVin(x.vin)===vin):null;
     const dealer=fd.get("origen")==="otro"?String(fd.get("dealer")||"").trim():"";
     if(fd.get("origen")==="otro"&&!dealer){ msg.textContent="Escribí de qué concesionario es el auto."; return; }
-    const data={dealer, factura:fd.get("factura")||"", patente:alnum(fd.get("patente")), vin:vin||"", cliente:String(fd.get("cliente")).trim(), telefono:String(fd.get("telefono")||"").replace(/\D/g,""), modelo:String(fd.get("modelo")||"").trim(), sucursal:fd.get("sucursal"), fechaCierre:fd.get("fechaCierre"), tipo:fd.get("tipo"), km:String(fd.get("km")||"").replace(/\D/g,""), asesor:String(fd.get("asesor")||"").trim(), carita:fd.get("carita")||"", clienteNuevo:!ent, seg:{s48:{estado:"pendiente"}}, creado:new Date().toISOString()};
-    for(const k of ["vin","telefono","modelo","km","asesor","carita","factura","dealer"]) if(!data[k]) delete data[k];
+    const data={dealer, factura:fd.get("factura")||"", patente:alnum(fd.get("patente")), vin:vin||"", cliente:String(fd.get("cliente")).trim(), telefono:String(fd.get("telefono")||"").replace(/\D/g,""), modelo:String(fd.get("modelo")||"").trim(), sucursal:fd.get("sucursal"), fechaCierre:fd.get("fechaCierre"), tipo:fd.get("tipo"), km:String(fd.get("km")||"").replace(/\D/g,""), asesor:String(fd.get("asesor")||"").trim(), carita:fd.get("carita")||"", caritaObs:caritaObsDe(fd).o, clienteNuevo:!ent, seg:{s48:{estado:"pendiente"}}, creado:new Date().toISOString()};
+    for(const k of ["vin","telefono","modelo","km","asesor","carita","caritaObs","factura","dealer"]) if(!data[k]) delete data[k];
     const dup=svcDuplicado(data); if(dup){ msg.innerHTML=`<b style="color:var(--bad)">Ya hay un egreso de ${esc(dup.cliente||"")} con fecha ${fmt(dup.fechaCierre)}.</b> No se guardó de nuevo. Lo abrimos para que lo revises.`; openService(dup._id); return; }
     if(await saveSvc(id,data)){ S.services.set(id,{...data,_id:id}); ev.target.reset(); msg.textContent=`Egreso de ${data.cliente} guardado. Se programó el llamado de 48 h.`; toast(`Egreso de ${data.cliente} guardado`); if(!vin) toast("Guardado. Sin VIN no se va a poder cruzar con la encuesta de BYD."); }
   }); };
@@ -816,7 +816,7 @@ function openService(id){
   root.innerHTML=`<div class="scrim" data-close></div><aside class="panel" role="dialog" aria-modal="true" aria-label="Service de ${esc(v.cliente)}">
     <div class="panel-h"><h2>${esc(v.cliente||"Sin nombre")}</h2><button class="btn sm" data-close>Cerrar</button></div>
     ${v.dealer?`<div class="seg" style="border-color:var(--warn);background:var(--warn-soft);color:var(--warn);font-weight:700">⚠ Este auto no lo vendió BYD Simone: es de ${esc(v.dealer)}.</div>`:""}
-    ${v.carita?`<div class="toolbar">${caritaChip(v.carita)}<span class="sub">Cómo se fue del taller, según el asesor</span></div>`:""}
+    ${v.carita?`<div class="toolbar">${caritaChip(v.carita)}<span class="sub">Cómo se fue del taller, según el asesor</span></div>${caritaObsTxt(v)}`:""}
     <div class="toolbar">${v.clienteNuevo?`<span class="chip info">Cliente nuevo de posventa</span>`:ent?`<button class="btn sm" id="verEnt">Ver ficha de la entrega 0 km</button>`:""}</div>
     <div class="facts">
       <div><span>Tipo de trabajo</span>${esc(v.tipo||"—")}</div>${v.orden?`<div><span>Orden</span>${esc(v.orden)}</div>`:""}${v.factura?`<div><span>Factura</span>${esc(v.factura)}</div>`:""}
@@ -896,10 +896,25 @@ function pautaHs(tipo,modelo,nServ){ const t=taller();
 const tecnicosDe = suc => taller().tecnicos.filter(t=>!suc||t.sucursal===suc);
 const hsFmt = n => (Math.round((n||0)*10)/10).toString().replace(".",",");
 const caritaChip = c => c&&CARITAS[c]?`<span class="chip ${c==="mal"?"bad":c==="neutro"?"warn":"ok"}" title="${CARITAS[c][1]}">${CARITAS[c][0]} ${CARITAS[c][1]}</span>`:"";
-function caritaField(cur,req,name="carita"){ return `<div class="choices carita" role="radiogroup" aria-label="Cómo se fue el cliente">${Object.entries(CARITAS).map(([k,[e,l]])=>`<label><input type="radio" name="${name}" value="${k}" ${cur===k?"checked":""} ${req?"required":""}><span style="font-size:1.4rem">${e}</span> ${l}</label>`).join("")}</div>`; }
+function caritaField(cur,req,name="carita",obs=""){ const ver=cur==="mal"||cur==="neutro"; return `<div class="choices carita" role="radiogroup" aria-label="Cómo se fue el cliente">${Object.entries(CARITAS).map(([k,[e,l]])=>`<label><input type="radio" name="${name}" value="${k}" ${cur===k?"checked":""} ${req?"required":""}><span style="font-size:1.4rem">${e}</span> ${l}</label>`).join("")}</div><label class="fld carita-obs" ${ver?"":"hidden"} style="margin-top:8px">Observaciones *<span class="sub" style="font-weight:400">Contá qué pasó o por qué se fue así.</span><textarea name="${name}Obs" rows="3" ${ver?"required":""} placeholder="Ej.: esperaba el auto antes, no le explicaron la app, reclamo por un detalle...">${esc(obs||"")}</textarea></label>`; }
+const caritaMala = c => c==="mal"||c==="neutro";
+function caritaObsDe(fd,name="carita"){ const c=fd.get(name)||""; const o=String(fd.get(name+"Obs")||"").trim(); return {c, o:caritaMala(c)?o:"", falta:caritaMala(c)&&!o}; }
+const caritaObsTxt = x => x&&caritaMala(x.carita)&&x.caritaObs?`<div class="sub" style="margin-top:4px;white-space:pre-wrap"><b>Observaciones:</b> ${esc(x.caritaObs)}</div>`:"";
+document.addEventListener("change",ev=>{ const t=ev.target; if(t?.type!=="radio"||!t.closest?.(".choices.carita")) return; const box=t.closest(".choices.carita").nextElementSibling; if(!box?.classList.contains("carita-obs")) return; const ver=caritaMala(t.value); box.hidden=!ver; const ta=box.querySelector("textarea"); ta.required=ver; if(ver) ta.focus(); });
 function mondayOf(iso){ const d=toDate(iso); const w=(d.getDay()+6)%7; d.setDate(d.getDate()-w); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
 const isWeekday = iso => { const g=toDate(iso).getDay(); return g>=1&&g<=5; };
 function diasHabiles(desde,hasta){ let n=0; for(let d=desde; d<=hasta; d=addDays(d,1)) if(isWeekday(d)) n++; return n; }
+function exportAgenda(arr,f){
+  if(!window.XLSX?.utils){ toast("No se pudo cargar el exportador. Recargá la página."); return; }
+  if(!arr.length){ toast("No hay turnos agendados con estos filtros."); return; }
+  const rows=[...arr].sort((a,b)=>String(a.fecha||"").localeCompare(String(b.fecha||""))||String(a.hora||"99").localeCompare(String(b.hora||"99")))
+    .map(t=>({"VIN":vinDe(t)||"","Nombre":t.cliente||"","Modelo":t.modelo||"","Fecha":t.fecha?t.fecha.split("-").reverse().join("/"):"","Tipo de trabajo":t.tipo||""}));
+  const ws=XLSX.utils.json_to_sheet(rows); ws["!cols"]=[{wch:20},{wch:32},{wch:22},{wch:12},{wch:28}];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Turnos");
+  const slug=x=>String(x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g,"-");
+  const partes=["turnos-posventa", f.desde===f.hasta?f.desde:`${f.desde}_al_${f.hasta}`]; if(f.suc) partes.push(slug(f.suc)); if(f.tec) partes.push(slug(f.tec));
+  XLSX.writeFile(wb,partes.join("_")+".xlsx"); toast(`Excel con ${rows.length} ${rows.length===1?"turno":"turnos"} descargado`);
+}
 const turnoActivo = t => t.estado!=="cancelado" && t.estado!=="ausente";
 function turnosEn(desde,hasta,f={}){ return [...S.turnos.values()].filter(t=>t.fecha>=desde&&t.fecha<=hasta&&(!f.suc||t.sucursal===f.suc)&&(!f.tec||t.tecnico===f.tec)); }
 function horasTec(tec,desde,hasta){ const disp=diasHabiles(desde,hasta)*(Number(tec.hsDia)||0); const asig=turnosEn(desde,hasta,{tec:tec.nombre}).filter(turnoActivo).reduce((a,t)=>a+(Number(t.hs)||0),0); return {disp,asig,libres:disp-asig,ocup:disp?asig*100/disp:null}; }
@@ -956,6 +971,7 @@ function renderAgenda(m){
     <h2 style="margin-right:auto">${esc(label.charAt(0).toUpperCase()+label.slice(1))}</h2>
     <select id="agSuc" aria-label="Sucursal del taller"><option value="">Todos los talleres</option>${taller().sucursales.map(x=>`<option ${x===suc?"selected":""}>${esc(x)}</option>`).join("")}</select>
     <select id="agTec" aria-label="Técnico"><option value="">Todos los técnicos</option>${tecOpts.map(t=>`<option ${t.nombre===ag.tec?"selected":""}>${esc(t.nombre)}</option>`).join("")}</select>
+    <button class="btn" id="agExport" title="Descarga en Excel los turnos que se ven con estos filtros">⬇ Exportar</button>
     <button class="btn pri" id="agNuevo" ${S.canWrite?"":"disabled"}>+ Nuevo turno</button>
   </div>
   <div class="kpis">
@@ -979,6 +995,7 @@ function renderAgenda(m){
   $("#agPorVencer")?.addEventListener("click",irPorVencer);
   $("#agSuc").onchange=ev=>{ag.suc=ev.target.value; ag.tec=""; render();};
   $("#agTec").onchange=ev=>{ag.tec=ev.target.value; render();};
+  $("#agExport").onclick=()=>exportAgenda(all.filter(turnoActivo),{desde,hasta,suc,tec:ag.tec,vista:ag.vista});
   $("#agNuevo").onclick=()=>openTurno(null,{fecha:ag.vista==="dia"?ag.fecha:(ag.fecha<today?today:ag.fecha),tecnico:ag.tec||""});
 }
 function pvToggle(){ return `<div class="block-h"><h2>Posventa</h2><div class="toolbar" role="tablist" aria-label="Sección de posventa"><button class="btn sm ${S.pvView!=="egresos"&&S.pvView!=="precios"?"pri":""}" data-pv="agenda">Agenda de turnos</button><button class="btn sm ${S.pvView==="egresos"?"pri":""}" data-pv="egresos">Egresos y services</button><button class="btn sm ${S.pvView==="precios"?"pri":""}" data-pv="precios">Lista de precios</button></div></div>`; }
@@ -1006,7 +1023,7 @@ function openTurno(id,preset={}){
     <div class="panel-h"><h2>${t?esc(t.cliente):"Nuevo turno"}</h2>${t?`<span class="chip ${ESTADO_TURNO[t.estado||"agendado"][0]}">${ESTADO_TURNO[t.estado||"agendado"][1]}</span>`:""}<button class="btn sm" data-close>Cerrar</button></div>
     ${t&&(t.precio!=null||t.precioLista!=null)?`<div class="seg" style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline"><div><div class="sub">Precio acordado</div><div style="font-size:1.4rem;font-weight:800;color:var(--fg)">${ARS(t.precio)}</div></div>${t.precioLista!=null?`<div class="sub">Lista al agendar: ${ARS(t.precioLista)}${t.precioListaDesde?` (vigente desde ${fmt(t.precioListaDesde)})`:""}</div>`:""}${t.conFiltro?`<div class="sub">Incluye filtro de habitáculo (${ARS(t.precioFiltro)})</div>`:""}</div>`:""}
     ${t?`<div class="status-line">Agendado por <b>${esc(t.por||"—")}</b>${t.creado?` el ${new Date(t.creado).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"})}`:""}${t.cargadoPor&&t.cargadoPor!==t.por?` · cargado en la app por ${esc(t.cargadoPor)}`:""}</div>`:""}
-    ${t?.estado==="egresado"?`<div class="seg"><div class="seg-h"><h3>Egreso del taller</h3>${caritaChip(t.carita)}</div><div class="status-line">Salió el ${fmt(svc?.fechaCierre||t.fechaEgreso)}${svc?.factura?" · "+esc(svc.factura):""}</div>${svc?`<button class="btn sm" id="verSvc">Ver seguimiento de 48 h</button>`:""}</div>`:""}
+    ${t?.estado==="egresado"?`<div class="seg"><div class="seg-h"><h3>Egreso del taller</h3>${caritaChip(t.carita)}</div><div class="status-line">Salió el ${fmt(svc?.fechaCierre||t.fechaEgreso)}${svc?.factura?" · "+esc(svc.factura):""}</div>${caritaObsTxt(svc||t)}${svc?`<button class="btn sm" id="verSvc">Ver seguimiento de 48 h</button>`:""}</div>`:""}
     <form id="tuForm" class="ficha-form" style="display:grid;gap:12px" autocomplete="off">
       ${t?"":`<div class="seg" style="display:grid;gap:8px"><h3>Cliente</h3><input type="search" id="tuBusca" placeholder="Buscar por nombre, patente, VIN o teléfono" aria-label="Buscar cliente"><div id="tuRes" style="display:grid;gap:4px"></div><div class="status-line" id="tuCliMsg">Si no está, completá los datos y queda dado de alta.</div></div>`}
       <div class="choices sinturno"><label><input type="checkbox" name="sinTurno" id="tu-sin" ${v.sinTurno?"checked":""}>Vino sin turno (se atiende en el momento)</label></div>
@@ -1132,12 +1149,12 @@ function openTurno(id,preset={}){
     const vin=cleanVin(fd.get("vin")||t.vin), ent=vin.length>=11?[...S.entregas.values()].find(x=>cleanVin(x.vin)===vin):null;
     const dealer=fd.get("origen")==="otro"?String(fd.get("dealer")||"").trim():"";
     if(fd.get("origen")==="otro"&&!dealer){ msg.textContent="Escribí de qué concesionario es el auto."; return; }
-    const sv={precio:t.precio??null,precioLista:t.precioLista??null,dealer,sinTurno:!!t.sinTurno,atendio:t.atendio||"",factura:t.factura||"",patente:t.patente||"",vin:vin||"",cliente:t.cliente,telefono:t.telefono||"",modelo:t.modelo||"",sucursal:t.sucursal,fechaCierre:fd.get("fechaCierre"),tipo:t.tipo,km:String(fd.get("km")||"").replace(/\D/g,""),asesor:fd.get("asesor")||"",tecnico:t.tecnico,carita:fd.get("carita"),turnoId:t._id,clienteNuevo:!ent,seg:{s48:{estado:"pendiente"}},creado:new Date().toISOString()};
-    for(const k of ["vin","telefono","modelo","km","asesor","patente","factura","dealer","sinTurno","atendio"]) if(!sv[k]) delete sv[k];
+    const sv={precio:t.precio??null,precioLista:t.precioLista??null,dealer,sinTurno:!!t.sinTurno,atendio:t.atendio||"",factura:t.factura||"",patente:t.patente||"",vin:vin||"",cliente:t.cliente,telefono:t.telefono||"",modelo:t.modelo||"",sucursal:t.sucursal,fechaCierre:fd.get("fechaCierre"),tipo:t.tipo,km:String(fd.get("km")||"").replace(/\D/g,""),asesor:fd.get("asesor")||"",tecnico:t.tecnico,carita:fd.get("carita"),caritaObs:caritaObsDe(fd).o,turnoId:t._id,clienteNuevo:!ent,seg:{s48:{estado:"pendiente"}},creado:new Date().toISOString()};
+    for(const k of ["vin","telefono","modelo","km","asesor","patente","factura","dealer","sinTurno","atendio","caritaObs"]) if(!sv[k]) delete sv[k];
     for(const k of ["precio","precioLista"]) if(sv[k]==null) delete sv[k];
     const dup=svcDuplicado(sv); if(dup){ msg.innerHTML=`<b style="color:var(--bad)">Ya hay un egreso de ${esc(dup.cliente||"")} con fecha ${fmt(dup.fechaCierre)}.</b> No se cargó de nuevo.`; return; }
     if(!(await saveSvc(sid,sv))) return; S.services.set(sid,{...sv,_id:sid});
-    const data={...t,estado:"egresado",carita:sv.carita,svcId:sid,fechaEgreso:sv.fechaCierre,actualizado:new Date().toISOString()}; if(vin) data.vin=vin; delete data._id;
+    const data={...t,estado:"egresado",carita:sv.carita,...(sv.caritaObs?{caritaObs:sv.caritaObs}:{}),svcId:sid,fechaEgreso:sv.fechaCierre,actualizado:new Date().toISOString()}; if(vin) data.vin=vin; delete data._id;
     try{ await S.db.doc("turnos/"+t._id).set(data); }catch(e){}
     S.turnos.set(t._id,{...data,_id:t._id}); toast(`Egreso de ${t.cliente} registrado. Recepción lo llama en 48 h.`); closePanel(); render(); }); };
 }
@@ -1228,7 +1245,7 @@ async function importTurnos(f,msg){
 
 /* ---- Movimientos (auditoría) ---- */
 const COL_NOM={precios:"Lista de precios",entregas:"Entrega",services:"Service",turnos:"Turno",encuestas:"Encuesta ventas",encuestas_pv:"Encuesta posventa",config:"Configuración",historico:"Archivo"};
-const CAMPO_NOM={cliente:"Cliente",telefono:"Teléfono",vin:"VIN",modelo:"Modelo",sucursal:"Sucursal",fechaEntrega:"Fecha de entrega",vendedor:"Vendedor",entregador:"Entregó",notas:"Notas",carita:"Carita",patente:"Patente",tipo:"Tipo de trabajo",fecha:"Fecha",hora:"Horario",tecnico:"Técnico",hs:"Horas",estado:"Estado",fechaCierre:"Fecha de egreso",factura:"Factura",precio:"Precio acordado",precioLista:"Precio de lista",asesor:"Asesor",km:"Km",obs:"Observaciones",nServ:"N° de service"};
+const CAMPO_NOM={cliente:"Cliente",telefono:"Teléfono",vin:"VIN",modelo:"Modelo",sucursal:"Sucursal",fechaEntrega:"Fecha de entrega",vendedor:"Vendedor",entregador:"Entregó",notas:"Notas",carita:"Carita",caritaObs:"Observaciones de la carita",patente:"Patente",tipo:"Tipo de trabajo",fecha:"Fecha",hora:"Horario",tecnico:"Técnico",hs:"Horas",estado:"Estado",fechaCierre:"Fecha de egreso",factura:"Factura",precio:"Precio acordado",precioLista:"Precio de lista",asesor:"Asesor",km:"Km",obs:"Observaciones",nServ:"N° de service"};
 function aplanar(o,p="",out={}){ if(o&&typeof o==="object"&&!Array.isArray(o)){ for(const [k,v] of Object.entries(o)) aplanar(v,p?p+"."+k:k,out); } else out[p]=Array.isArray(o)?JSON.stringify(o):o; return out; }
 function nombreCampo(k){ const parts=k.split("."); if(parts[0]==="seg"){ const st=[...ALLST,S48].find(s=>s.k===parts[1]); return `${st?st.label:parts[1]} · ${({estado:"estado",fecha:"fecha",comentario:"comentario",por:"quién llamó",problema:"problema",tema:"tema",resuelto:"resuelto",resolucion:"resolución",encargado:"responsable",turno:"turno",intentos:"intentos",tipo:"tipo"})[parts[2]]||parts[2]}`; } if(parts[0]==="check") return "Checklist · "+({app:"App vinculada",cpim:"Alta CPIM",crm:"Estado CRM",com:"Comentario"}[parts[1]]||parts[1]); return CAMPO_NOM[k]||k; }
 const IGN=/^(actualizado|creado|importado)$/;
@@ -1371,7 +1388,7 @@ function exportPvCompleto(){
     const actE=st.k==="respondio"?(st.sv.activacion||[addDays(v.fechaCierre,3),st.sv.fecha].filter(Boolean).sort()[0]):st.recibe;
     const estado=st.k==="respondio"?"Respondida":st.k==="pendiente"?"Pendiente · aún no la recibe":st.abierta?(st.dias<=AVISO_PV?"Pendiente · por vencer":"Pendiente"):"Vencida";
     const nps=st.k==="respondio"?st.sv.nps:"";
-    filas.push({"Origen":"Service cargado en la app","Estado":estado,"Cliente":v.cliente||"","Celular":v.telefono||"","Celular (formato 549)":normCel(v.telefono)||"","Modelo":v.modelo||"","Patente":v.patente||"","VIN":v.vin||"","Sucursal":v.sucursal||"","Tipo de trabajo":v.tipo||"","Fecha del service":d(v.fechaCierre),"Activación encuesta":d(actE),"Vencimiento":d(addDays(actE,VIG_PV)),"Días para vencer":st.k==="no_respondio"&&st.abierta?st.dias:"","Fecha de respuesta":st.k==="respondio"?d(st.sv.fecha):"","NPS (0-10)":nps,"Clasificación":nps===""?"":npsLabel(nps),"Comentario":st.k==="respondio"?(st.sv.comentario||""):"","Recordatorio":r?`Avisado ${r.veces||1} ${r.veces>1?"veces":"vez"} · ${fmt(r.fecha)}`:"","Concesionario":v.dealer||"BYD Simone","Cómo se fue":v.carita?CARITAS[v.carita]?.[1]||"":"","Precio acordado":v.precio??"","Asesor":v.asesor||v.atendio||"","Técnico":v.tecnico||"","Seguimiento 48 h":s48.s.estado==="sin_respuesta"?"Sin respuesta":({hecho:"Hecho",vencido:"Vencido",hoy:"Hoy",proximo:"Programado",perdido:"No se hizo",nc:"No corresponde"})[s48.status]||""}); }
+    filas.push({"Origen":"Service cargado en la app","Estado":estado,"Cliente":v.cliente||"","Celular":v.telefono||"","Celular (formato 549)":normCel(v.telefono)||"","Modelo":v.modelo||"","Patente":v.patente||"","VIN":v.vin||"","Sucursal":v.sucursal||"","Tipo de trabajo":v.tipo||"","Fecha del service":d(v.fechaCierre),"Activación encuesta":d(actE),"Vencimiento":d(addDays(actE,VIG_PV)),"Días para vencer":st.k==="no_respondio"&&st.abierta?st.dias:"","Fecha de respuesta":st.k==="respondio"?d(st.sv.fecha):"","NPS (0-10)":nps,"Clasificación":nps===""?"":npsLabel(nps),"Comentario":st.k==="respondio"?(st.sv.comentario||""):"","Recordatorio":r?`Avisado ${r.veces||1} ${r.veces>1?"veces":"vez"} · ${fmt(r.fecha)}`:"","Concesionario":v.dealer||"BYD Simone","Cómo se fue":v.carita?CARITAS[v.carita]?.[1]||"":"","Observaciones (cómo se fue)":v.caritaObs||"","Precio acordado":v.precio??"","Asesor":v.asesor||v.atendio||"","Técnico":v.tecnico||"","Seguimiento 48 h":s48.s.estado==="sin_respuesta"?"Sin respuesta":({hecho:"Hecho",vencido:"Vencido",hoy:"Hoy",proximo:"Programado",perdido:"No se hizo",nc:"No corresponde"})[s48.status]||""}); }
   const usados=new Set(visibleSvc().map(v=>svcSurvey(v)).filter(Boolean)); const byV=new Map([...S.entregas.values()].filter(e=>e.vin).map(e=>[cleanVin(e.vin),e]));
   for(const [id,s] of S.encPvRaw.entries()){ const sm=S.encPv.get(id)||s; if(usados.has(sm)||usados.has(s)) continue; const c=vinCliente(s.vin)||(s.vin?(e=>e?{cliente:e.cliente,telefono:e.telefono,modelo:e.modelo,sucursal:e.sucursal}:null)(byV.get(cleanVin(s.vin))):null);
     if(S.suc&&c?.sucursal&&c.sucursal!==S.suc) continue;
@@ -1595,7 +1612,7 @@ function exportEncXls(rows,today,f){
   const est=st=> st.k==="respondio"?"Respondió":st.k==="pendiente"?"Pendiente (aún no la recibe)":st.abierta?`No respondió · cierra en ${st.dias} ${st.dias===1?"día":"días"}`:"No respondió · vencida";
   const segTxt={hecho:"Hecho",vencido:"Vencido",hoy:"Hoy",proximo:"Programado",perdido:"No se hizo",nc:"No corresponde"};
   const d=x=>x?fmt(x):"";
-  const data=rows.map(({e,st,fe})=>{ const o={"Estado":est(st),"Cliente":e.cliente||"","Teléfono":e.telefono||"","Modelo":e.modelo||"","VIN":e.vin||"","Vendedor":e.vendedor||"","Entregó":e.entregador||"","Sucursal":e.sucursal||"","Entrega":d(e.fechaEntrega),"Fecha encuesta":d(fe)};
+  const data=rows.map(({e,st,fe})=>{ const o={"Estado":est(st),"Cliente":e.cliente||"","Teléfono":e.telefono||"","Modelo":e.modelo||"","VIN":e.vin||"","Vendedor":e.vendedor||"","Entregó":e.entregador||"","Sucursal":e.sucursal||"","Entrega":d(e.fechaEntrega),"Fecha encuesta":d(fe),"Cómo se fue":e.carita?CARITAS[e.carita]?.[1]||"":"","Observaciones (cómo se fue)":e.caritaObs||""};
     for(const stg of STAGES){ const i=stageInfo(e,stg,today); o["Llamado "+stg.label]=i.s.estado==="sin_respuesta"?"Sin respuesta":segTxt[i.status]||""; }
     o["NPS"]=st.k==="respondio"&&st.sv?.nps!=null?st.sv.nps:""; o["Comentario encuesta"]=st.k==="respondio"&&!/^(null|-)$/i.test(st.sv?.comentario||"")?(st.sv?.comentario||""):"";
     const r=e.recordatorioEncuesta; o["Recordatorio"]=r?`Avisado ${r.veces||1} ${r.veces>1?"veces":"vez"} · ${fmt(r.fecha)}`:""; return o; });
