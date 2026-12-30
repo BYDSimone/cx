@@ -908,13 +908,15 @@ function exportAgenda(arr,f){
   if(!window.XLSX?.utils){ toast("No se pudo cargar el exportador. Recargá la página."); return; }
   if(!arr.length){ toast("No hay turnos agendados con estos filtros."); return; }
   const rows=[...arr].sort((a,b)=>String(a.fecha||"").localeCompare(String(b.fecha||""))||String(a.hora||"99").localeCompare(String(b.hora||"99")))
-    .map(t=>({"VIN":vinDe(t)||"","Nombre":t.cliente||"","Modelo":t.modelo||"","Fecha":t.fecha?t.fecha.split("-").reverse().join("/"):"","Tipo de trabajo":t.tipo||""}));
-  const ws=XLSX.utils.json_to_sheet(rows); ws["!cols"]=[{wch:20},{wch:32},{wch:22},{wch:12},{wch:28}];
+    .map(t=>({"VIN":vinDe(t)||"","Nombre":t.cliente||"","Modelo":t.modelo||"","Fecha":t.fecha?t.fecha.split("-").reverse().join("/"):"","Tipo de trabajo":t.tipo||"","App vinculada":t.app==="si"?"Sí":t.app==="no"?"No":""}));
+  const ws=XLSX.utils.json_to_sheet(rows); ws["!cols"]=[{wch:20},{wch:32},{wch:22},{wch:12},{wch:28},{wch:14}];
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Turnos");
   const slug=x=>String(x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g,"-");
   const partes=["turnos-posventa", f.desde===f.hasta?f.desde:`${f.desde}_al_${f.hasta}`]; if(f.suc) partes.push(slug(f.suc)); if(f.tec) partes.push(slug(f.tec));
   XLSX.writeFile(wb,partes.join("_")+".xlsx"); toast(`Excel con ${rows.length} ${rows.length===1?"turno":"turnos"} descargado`);
 }
+const appVincTxt = v => v==="si"?"App vinculada":v==="no"?"Sin app vinculada":"";
+function appStats(arr){ const r=arr.filter(t=>t.app==="si"||t.app==="no"), si=r.filter(t=>t.app==="si").length; return {si,n:r.length,sinDato:arr.length-r.length,pct:r.length?Math.round(si*100/r.length):null}; }
 const turnoActivo = t => t.estado!=="cancelado" && t.estado!=="ausente";
 function turnosEn(desde,hasta,f={}){ return [...S.turnos.values()].filter(t=>t.fecha>=desde&&t.fecha<=hasta&&(!f.suc||t.sucursal===f.suc)&&(!f.tec||t.tecnico===f.tec)); }
 function horasTec(tec,desde,hasta){ const disp=diasHabiles(desde,hasta)*(Number(tec.hsDia)||0); const asig=turnosEn(desde,hasta,{tec:tec.nombre}).filter(turnoActivo).reduce((a,t)=>a+(Number(t.hs)||0),0); return {disp,asig,libres:disp-asig,ocup:disp?asig*100/disp:null}; }
@@ -980,6 +982,7 @@ function renderAgenda(m){
     <div class="kpi" style="cursor:default"><b>${hsFmt(tot.disp-tot.asig)} h</b><span>Libres</span></div>
     <div class="kpi" style="cursor:default"><b class="pct ${tot.disp&&tot.asig>tot.disp?"bad":""}">${tot.disp?Math.round(tot.asig*100/tot.disp)+"%":"—"}</b><span>Ocupación</span></div>
     <div class="kpi" style="cursor:default"><b>${all.filter(t=>t.estado==="egresado").length}</b><span>Egresaron</span></div>
+    ${(a=>`<div class="kpi" style="cursor:default" title="${a.sinDato?a.sinDato+" turnos sin el dato cargado (agendados antes de pedirlo)":""}"><b>${a.pct==null?"—":a.pct+"%"}</b><span>📱 App vinculada · ${a.si}/${a.n}</span></div>`)(appStats(all.filter(turnoActivo)))}
     ${(n=>`<button class="kpi ${n?"kpi-alerta":""}" id="agPorVencer" title="Ver el listado"><b>${n}</b><span>⏰ Encuestas por vencer (${AVISO_PV} días)</span></button>`)(porVencer().length)}
   </div>
   ${ag.draft?`<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--pv);background:var(--pv-soft)"><b>Elegí un horario libre para el turno de ${esc(ag.draft.cliente||"cliente nuevo")}</b><span class="sub">Tocá un horario libre del técnico. Podés cambiar de día con las flechas.</span><button class="btn sm" id="agDraftX" style="margin-left:auto">Cancelar</button></div>`:""}
@@ -1022,7 +1025,7 @@ function openTurno(id,preset={}){
   root.innerHTML=`<div class="scrim" data-close></div><aside class="panel" role="dialog" aria-modal="true" aria-label="${t?"Turno de "+esc(t.cliente):"Nuevo turno"}">
     <div class="panel-h"><h2>${t?esc(t.cliente):"Nuevo turno"}</h2>${t?`<span class="chip ${ESTADO_TURNO[t.estado||"agendado"][0]}">${ESTADO_TURNO[t.estado||"agendado"][1]}</span>`:""}<button class="btn sm" data-close>Cerrar</button></div>
     ${t&&(t.precio!=null||t.precioLista!=null)?`<div class="seg" style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline"><div><div class="sub">Precio acordado</div><div style="font-size:1.4rem;font-weight:800;color:var(--fg)">${ARS(t.precio)}</div></div>${t.precioLista!=null?`<div class="sub">Lista al agendar: ${ARS(t.precioLista)}${t.precioListaDesde?` (vigente desde ${fmt(t.precioListaDesde)})`:""}</div>`:""}${t.conFiltro?`<div class="sub">Incluye filtro de habitáculo (${ARS(t.precioFiltro)})</div>`:""}</div>`:""}
-    ${t?`<div class="status-line">Agendado por <b>${esc(t.por||"—")}</b>${t.creado?` el ${new Date(t.creado).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"})}`:""}${t.cargadoPor&&t.cargadoPor!==t.por?` · cargado en la app por ${esc(t.cargadoPor)}`:""}</div>`:""}
+    ${t?`<div class="status-line">Agendado por <b>${esc(t.por||"—")}</b>${t.creado?` el ${new Date(t.creado).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"})}`:""}${t.cargadoPor&&t.cargadoPor!==t.por?` · cargado en la app por ${esc(t.cargadoPor)}`:""}${t.app?` · <span class="chip ${t.app==="si"?"ok":"warn"}">${t.app==="si"?"📱":"🚫"} ${appVincTxt(t.app)}</span>`:""}</div>`:""}
     ${t?.estado==="egresado"?`<div class="seg"><div class="seg-h"><h3>Egreso del taller</h3>${caritaChip(t.carita)}</div><div class="status-line">Salió el ${fmt(svc?.fechaCierre||t.fechaEgreso)}${svc?.factura?" · "+esc(svc.factura):""}</div>${caritaObsTxt(svc||t)}${svc?`<button class="btn sm" id="verSvc">Ver seguimiento de 48 h</button>`:""}</div>`:""}
     <form id="tuForm" class="ficha-form" style="display:grid;gap:12px" autocomplete="off">
       ${t?"":`<div class="seg" style="display:grid;gap:8px"><h3>Cliente</h3><input type="search" id="tuBusca" placeholder="Buscar por nombre, patente, VIN o teléfono" aria-label="Buscar cliente"><div id="tuRes" style="display:grid;gap:4px"></div><div class="status-line" id="tuCliMsg">Si no está, completá los datos y queda dado de alta.</div></div>`}
@@ -1046,6 +1049,7 @@ function openTurno(id,preset={}){
         <label class="fld">Tipo de factura<select name="factura" id="tu-fac"><option value="">—</option>${[...new Set([v.factura,...FACTURAS].filter(Boolean))].map(x=>`<option ${x===v.factura?"selected":""}>${esc(x)}</option>`).join("")}</select></label>
         <label class="fld">Agendado por *<select name="por" id="tu-por" ${t?"":"required"}><option value="">Elegir…</option>${[...new Set([v.por,...(T.atienden||[]),...(T.asesores||[]),...personas().map(p=>p.nombre)].filter(Boolean))].map(x=>`<option ${x===(v.por||(t?"":S.me?.nombre))?"selected":""}>${esc(x)}</option>`).join("")}</select></label>
         <input type="hidden" name="vin" id="tu-vin" value="${esc(v.vin||"")}">
+        <div style="grid-column:1/-1;display:grid;gap:6px" id="tuApp"><div class="sub">¿El cliente tiene la app BYD vinculada? *</div><div class="choices" role="radiogroup" aria-label="App BYD vinculada"><label><input type="radio" name="app" value="si" required ${v.app==="si"?"checked":""}> 📱 App vinculada</label><label><input type="radio" name="app" value="no" required ${v.app==="no"?"checked":""}> 🚫 No vinculada</label></div><div class="sub" style="font-size:.8rem">Con la app vinculada el cliente puede responder la encuesta de BYD.</div></div>
         <div style="grid-column:1/-1" id="tuOrigen">${origenField(v.origen==="simone"?true:v.origen==="otro"||v.dealer?false:null,v.dealer||"")}</div>
       </div>
       <div class="toolbar"><span class="status-line" id="tuCap" style="flex:1"></span><button class="btn sm" type="button" id="tuVerAg">Elegir en la agenda</button></div>
@@ -1124,6 +1128,7 @@ function openTurno(id,preset={}){
     if(fd.get("conFiltro")){ data.conFiltro=true; data.precioFiltro=Number($("#tuFiltroBox").dataset.v)||null; } else { delete data.conFiltro; delete data.precioFiltro; }
     { const pr=parseARS(fd.get("precio")); if(pr!=null) data.precio=pr; else delete data.precio;
       if(!t||t.precioLista==null){ const pl=precioLista(data.tipo,data.modelo,data.nServ); if(pl!=null){ data.precioLista=pl; data.precioListaDesde=preciosVig().desde||""; } } }
+    data.app=fd.get("app")||""; if(!data.app){ toast("Marcá si el cliente tiene la app vinculada o no"); return; }
     data.origen=fd.get("origen")||""; data.dealer=data.origen==="otro"?String(fd.get("dealer")||"").trim():"";
     if(data.origen==="otro"&&!data.dealer){ toast("Escribí de qué concesionario es el auto"); return; }
     if(!data.dealer) delete data.dealer;
@@ -1149,8 +1154,8 @@ function openTurno(id,preset={}){
     const vin=cleanVin(fd.get("vin")||t.vin), ent=vin.length>=11?[...S.entregas.values()].find(x=>cleanVin(x.vin)===vin):null;
     const dealer=fd.get("origen")==="otro"?String(fd.get("dealer")||"").trim():"";
     if(fd.get("origen")==="otro"&&!dealer){ msg.textContent="Escribí de qué concesionario es el auto."; return; }
-    const sv={precio:t.precio??null,precioLista:t.precioLista??null,dealer,sinTurno:!!t.sinTurno,atendio:t.atendio||"",factura:t.factura||"",patente:t.patente||"",vin:vin||"",cliente:t.cliente,telefono:t.telefono||"",modelo:t.modelo||"",sucursal:t.sucursal,fechaCierre:fd.get("fechaCierre"),tipo:t.tipo,km:String(fd.get("km")||"").replace(/\D/g,""),asesor:fd.get("asesor")||"",tecnico:t.tecnico,carita:fd.get("carita"),caritaObs:caritaObsDe(fd).o,turnoId:t._id,clienteNuevo:!ent,seg:{s48:{estado:"pendiente"}},creado:new Date().toISOString()};
-    for(const k of ["vin","telefono","modelo","km","asesor","patente","factura","dealer","sinTurno","atendio","caritaObs"]) if(!sv[k]) delete sv[k];
+    const sv={precio:t.precio??null,precioLista:t.precioLista??null,dealer,sinTurno:!!t.sinTurno,atendio:t.atendio||"",factura:t.factura||"",patente:t.patente||"",vin:vin||"",cliente:t.cliente,telefono:t.telefono||"",modelo:t.modelo||"",sucursal:t.sucursal,fechaCierre:fd.get("fechaCierre"),tipo:t.tipo,km:String(fd.get("km")||"").replace(/\D/g,""),asesor:fd.get("asesor")||"",tecnico:t.tecnico,carita:fd.get("carita"),caritaObs:caritaObsDe(fd).o,app:t.app||"",turnoId:t._id,clienteNuevo:!ent,seg:{s48:{estado:"pendiente"}},creado:new Date().toISOString()};
+    for(const k of ["vin","telefono","modelo","km","asesor","patente","factura","dealer","sinTurno","atendio","caritaObs","app"]) if(!sv[k]) delete sv[k];
     for(const k of ["precio","precioLista"]) if(sv[k]==null) delete sv[k];
     const dup=svcDuplicado(sv); if(dup){ msg.innerHTML=`<b style="color:var(--bad)">Ya hay un egreso de ${esc(dup.cliente||"")} con fecha ${fmt(dup.fechaCierre)}.</b> No se cargó de nuevo.`; return; }
     if(!(await saveSvc(sid,sv))) return; S.services.set(sid,{...sv,_id:sid});
@@ -1245,7 +1250,7 @@ async function importTurnos(f,msg){
 
 /* ---- Movimientos (auditoría) ---- */
 const COL_NOM={precios:"Lista de precios",entregas:"Entrega",services:"Service",turnos:"Turno",encuestas:"Encuesta ventas",encuestas_pv:"Encuesta posventa",config:"Configuración",historico:"Archivo"};
-const CAMPO_NOM={cliente:"Cliente",telefono:"Teléfono",vin:"VIN",modelo:"Modelo",sucursal:"Sucursal",fechaEntrega:"Fecha de entrega",vendedor:"Vendedor",entregador:"Entregó",notas:"Notas",carita:"Carita",caritaObs:"Observaciones de la carita",patente:"Patente",tipo:"Tipo de trabajo",fecha:"Fecha",hora:"Horario",tecnico:"Técnico",hs:"Horas",estado:"Estado",fechaCierre:"Fecha de egreso",factura:"Factura",precio:"Precio acordado",precioLista:"Precio de lista",asesor:"Asesor",km:"Km",obs:"Observaciones",nServ:"N° de service"};
+const CAMPO_NOM={cliente:"Cliente",telefono:"Teléfono",vin:"VIN",modelo:"Modelo",sucursal:"Sucursal",fechaEntrega:"Fecha de entrega",vendedor:"Vendedor",entregador:"Entregó",notas:"Notas",carita:"Carita",caritaObs:"Observaciones de la carita",patente:"Patente",tipo:"Tipo de trabajo",fecha:"Fecha",hora:"Horario",tecnico:"Técnico",hs:"Horas",estado:"Estado",fechaCierre:"Fecha de egreso",factura:"Factura",precio:"Precio acordado",precioLista:"Precio de lista",asesor:"Asesor",km:"Km",obs:"Observaciones",nServ:"N° de service",app:"App vinculada"};
 function aplanar(o,p="",out={}){ if(o&&typeof o==="object"&&!Array.isArray(o)){ for(const [k,v] of Object.entries(o)) aplanar(v,p?p+"."+k:k,out); } else out[p]=Array.isArray(o)?JSON.stringify(o):o; return out; }
 function nombreCampo(k){ const parts=k.split("."); if(parts[0]==="seg"){ const st=[...ALLST,S48].find(s=>s.k===parts[1]); return `${st?st.label:parts[1]} · ${({estado:"estado",fecha:"fecha",comentario:"comentario",por:"quién llamó",problema:"problema",tema:"tema",resuelto:"resuelto",resolucion:"resolución",encargado:"responsable",turno:"turno",intentos:"intentos",tipo:"tipo"})[parts[2]]||parts[2]}`; } if(parts[0]==="check") return "Checklist · "+({app:"App vinculada",cpim:"Alta CPIM",crm:"Estado CRM",com:"Comentario"}[parts[1]]||parts[1]); return CAMPO_NOM[k]||k; }
 const IGN=/^(actualizado|creado|importado)$/;
@@ -1388,7 +1393,7 @@ function exportPvCompleto(){
     const actE=st.k==="respondio"?(st.sv.activacion||[addDays(v.fechaCierre,3),st.sv.fecha].filter(Boolean).sort()[0]):st.recibe;
     const estado=st.k==="respondio"?"Respondida":st.k==="pendiente"?"Pendiente · aún no la recibe":st.abierta?(st.dias<=AVISO_PV?"Pendiente · por vencer":"Pendiente"):"Vencida";
     const nps=st.k==="respondio"?st.sv.nps:"";
-    filas.push({"Origen":"Service cargado en la app","Estado":estado,"Cliente":v.cliente||"","Celular":v.telefono||"","Celular (formato 549)":normCel(v.telefono)||"","Modelo":v.modelo||"","Patente":v.patente||"","VIN":v.vin||"","Sucursal":v.sucursal||"","Tipo de trabajo":v.tipo||"","Fecha del service":d(v.fechaCierre),"Activación encuesta":d(actE),"Vencimiento":d(addDays(actE,VIG_PV)),"Días para vencer":st.k==="no_respondio"&&st.abierta?st.dias:"","Fecha de respuesta":st.k==="respondio"?d(st.sv.fecha):"","NPS (0-10)":nps,"Clasificación":nps===""?"":npsLabel(nps),"Comentario":st.k==="respondio"?(st.sv.comentario||""):"","Recordatorio":r?`Avisado ${r.veces||1} ${r.veces>1?"veces":"vez"} · ${fmt(r.fecha)}`:"","Concesionario":v.dealer||"BYD Simone","Cómo se fue":v.carita?CARITAS[v.carita]?.[1]||"":"","Observaciones (cómo se fue)":v.caritaObs||"","Precio acordado":v.precio??"","Asesor":v.asesor||v.atendio||"","Técnico":v.tecnico||"","Seguimiento 48 h":s48.s.estado==="sin_respuesta"?"Sin respuesta":({hecho:"Hecho",vencido:"Vencido",hoy:"Hoy",proximo:"Programado",perdido:"No se hizo",nc:"No corresponde"})[s48.status]||""}); }
+    filas.push({"Origen":"Service cargado en la app","Estado":estado,"Cliente":v.cliente||"","Celular":v.telefono||"","Celular (formato 549)":normCel(v.telefono)||"","Modelo":v.modelo||"","Patente":v.patente||"","VIN":v.vin||"","Sucursal":v.sucursal||"","Tipo de trabajo":v.tipo||"","Fecha del service":d(v.fechaCierre),"Activación encuesta":d(actE),"Vencimiento":d(addDays(actE,VIG_PV)),"Días para vencer":st.k==="no_respondio"&&st.abierta?st.dias:"","Fecha de respuesta":st.k==="respondio"?d(st.sv.fecha):"","NPS (0-10)":nps,"Clasificación":nps===""?"":npsLabel(nps),"Comentario":st.k==="respondio"?(st.sv.comentario||""):"","Recordatorio":r?`Avisado ${r.veces||1} ${r.veces>1?"veces":"vez"} · ${fmt(r.fecha)}`:"","Concesionario":v.dealer||"BYD Simone","Cómo se fue":v.carita?CARITAS[v.carita]?.[1]||"":"","Observaciones (cómo se fue)":v.caritaObs||"","App vinculada":v.app==="si"?"Sí":v.app==="no"?"No":"","Precio acordado":v.precio??"","Asesor":v.asesor||v.atendio||"","Técnico":v.tecnico||"","Seguimiento 48 h":s48.s.estado==="sin_respuesta"?"Sin respuesta":({hecho:"Hecho",vencido:"Vencido",hoy:"Hoy",proximo:"Programado",perdido:"No se hizo",nc:"No corresponde"})[s48.status]||""}); }
   const usados=new Set(visibleSvc().map(v=>svcSurvey(v)).filter(Boolean)); const byV=new Map([...S.entregas.values()].filter(e=>e.vin).map(e=>[cleanVin(e.vin),e]));
   for(const [id,s] of S.encPvRaw.entries()){ const sm=S.encPv.get(id)||s; if(usados.has(sm)||usados.has(s)) continue; const c=vinCliente(s.vin)||(s.vin?(e=>e?{cliente:e.cliente,telefono:e.telefono,modelo:e.modelo,sucursal:e.sucursal}:null)(byV.get(cleanVin(s.vin))):null);
     if(S.suc&&c?.sucursal&&c.sucursal!==S.suc) continue;
@@ -1748,6 +1753,7 @@ function renderReportesPv(m){
     <div class="kpi" style="cursor:default"><b class="pct ${pctCls(p(tot.h48,tot.d48))}">${pctTxt(p(tot.h48,tot.d48))}</b><span>Seguimiento 48 h · ${tot.h48||0}/${tot.d48||0}</span></div>
     <div class="kpi" style="cursor:default"><b class="pct ${pctCls(p(tot.hs,tot.ds))}">${pctTxt(p(tot.hs,tot.ds))}</b><span>Semestrales · ${tot.hs||0}/${tot.ds||0}</span></div>
     <div class="kpi" style="cursor:default"><b>${tot.tu||0}</b><span>Turnos agendados</span></div>
+    ${(a=>`<div class="kpi" style="cursor:default"><b class="pct">${a.pct==null?"—":a.pct+"%"}</b><span>📱 App vinculada en turnos · ${a.si}/${a.n}</span></div>`)(appStats([...S.turnos.values()].filter(t=>turnoActivo(t)&&inP(t.fecha)&&(!S.suc||t.sucursal===S.suc))))}
     <div class="kpi ${nps==null?"":nps>=50?"":"bad"}" style="cursor:default"><b>${nps==null?"—":nps}</b><span>NPS posventa (${spv.length} resp.)</span></div>
   </div>
   <section class="block"><h3>Cumplimiento por sucursal</h3>
